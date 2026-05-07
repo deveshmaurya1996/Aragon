@@ -1,0 +1,68 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ImageStatus {
+  PENDING_UPLOAD
+  UPLOADED
+  PROCESSING
+  ACCEPTED
+  REJECTED
+  FAILED
+}
+
+enum JobState {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Image {
+  id               String     @id @default(cuid())
+  originalFilename String
+  contentType      String
+  fileSizeBytes    Int
+  width            Int?
+  height           Int?
+  status           ImageStatus @default(PENDING_UPLOAD)
+  isHeic           Boolean    @default(false)
+  originalKey      String?
+  processedKey     String?
+  hash             String?
+  blurScore        Float?
+  faceCount        Int?
+  faceAreaRatio    Float?
+  rejectionReasons Json?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+  jobs             ImageValidationJob[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([hash])
+}
+
+model ImageValidationJob {
+  id         String   @id @default(cuid())
+  imageId    String
+  state      JobState @default(QUEUED)
+  attempts   Int      @default(0)
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  image      Image    @relation(fields: [imageId], references: [id], onDelete: Cascade)
+
+  @@index([state, createdAt(sort: Desc)])
+  @@index([imageId, state])
+}

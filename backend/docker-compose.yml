@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aragon-postgres
+    environment:
+      POSTGRES_DB: aragon_uploads
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aragon_uploads"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aragon-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+    container_name: aragon-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      APP_ORIGIN: http://localhost:3000
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/aragon_uploads?schema=public
+      REDIS_URL: redis://redis:6379
+      R2_ENDPOINT: ${R2_ENDPOINT}
+      R2_REGION: ${R2_REGION:-auto}
+      R2_BUCKET: ${R2_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      MIN_FILE_BYTES: ${MIN_FILE_BYTES:-10240}
+      MAX_FILE_BYTES: ${MAX_FILE_BYTES:-12582912}
+      MIN_WIDTH: ${MIN_WIDTH:-512}
+      MIN_HEIGHT: ${MIN_HEIGHT:-512}
+      BLUR_THRESHOLD: ${BLUR_THRESHOLD:-120}
+      MIN_FACE_AREA_RATIO: ${MIN_FACE_AREA_RATIO:-0.08}
+      MAX_HASH_DISTANCE: ${MAX_HASH_DISTANCE:-6}
+    command: sh -c "npm run prisma:migrate:deploy && npm run start"
+    ports:
+      - "4000:4000"
+
+  backend-worker:
+    build:
+      context: .
+    container_name: aragon-backend-worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/aragon_uploads?schema=public
+      REDIS_URL: redis://redis:6379
+      R2_ENDPOINT: ${R2_ENDPOINT}
+      R2_REGION: ${R2_REGION:-auto}
+      R2_BUCKET: ${R2_BUCKET}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      MIN_FILE_BYTES: ${MIN_FILE_BYTES:-10240}
+      MAX_FILE_BYTES: ${MAX_FILE_BYTES:-12582912}
+      MIN_WIDTH: ${MIN_WIDTH:-512}
+      MIN_HEIGHT: ${MIN_HEIGHT:-512}
+      BLUR_THRESHOLD: ${BLUR_THRESHOLD:-120}
+      MIN_FACE_AREA_RATIO: ${MIN_FACE_AREA_RATIO:-0.08}
+      MAX_HASH_DISTANCE: ${MAX_HASH_DISTANCE:-6}
+      VALIDATION_WORKER_CONCURRENCY: ${VALIDATION_WORKER_CONCURRENCY:-2}
+    command: sh -c "npm run prisma:migrate:deploy && npm run worker:start"
+
+volumes:
+  postgres_data:
